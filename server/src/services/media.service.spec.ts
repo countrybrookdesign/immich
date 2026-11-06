@@ -1460,8 +1460,10 @@ describe(MediaService.name, () => {
     });
 
     it('should apply edits when generating thumbnails', async () => {
+      const bitmap = stubBitmap({ width: 4032, height: 3024 });
+      mocks.media.decodeImage.mockResolvedValue(bitmap);
       const asset = AssetFactory.from()
-        .exif()
+        .exif({ exifImageWidth: 4032, exifImageHeight: 3024 })
         .edit({ action: AssetEditAction.Crop, parameters: { height: 1152, width: 1512, x: 216, y: 1512 } })
         .build();
       mocks.assetJob.getForGenerateThumbnailJob.mockResolvedValue(getForGenerateThumbnail(asset));
@@ -1470,7 +1472,7 @@ describe(MediaService.name, () => {
 
       await sut.handleAssetEditThumbnailGeneration({ id: asset.id });
       expect(mocks.media.generateThumbnail).toHaveBeenCalledWith(
-        rawBuffer,
+        bitmap,
         expect.objectContaining({
           edits: [
             expect.objectContaining({
@@ -1504,6 +1506,85 @@ describe(MediaService.name, () => {
         expect.objectContaining({ fit: 'inside', edits: [expect.objectContaining({ action: AssetEditAction.Crop })] }),
         expect.stringContaining('fullsize'),
       );
+    });
+
+    // cbd: crops are stored in the original's dimensions, which can differ from the decoded image
+    it('should scale the crop to a smaller embedded image of a RAW file', async () => {
+      const bitmap = stubBitmap({ width: 2162, height: 1440 });
+      const asset = AssetFactory.from({ originalFileName: 'file.nef' })
+        .exif({ exifImageWidth: 5408, exifImageHeight: 3608 })
+        .edit({ action: AssetEditAction.Crop, parameters: { x: 0, y: 0, width: 4804, height: 3608 } })
+        .build();
+      mocks.systemMetadata.get.mockResolvedValue({ image: { extractEmbedded: true } });
+      mocks.media.getEmbeddedImages.mockResolvedValue([{ tag: 'JpgFromRaw', buffer: extractedBuffer }]);
+      mocks.media.getImageMetadata.mockResolvedValue({ width: 2162, height: 1440 });
+      mocks.media.decodeImage.mockResolvedValue(bitmap);
+      mocks.assetJob.getForGenerateThumbnailJob.mockResolvedValue(getForGenerateThumbnail(asset));
+
+      await sut.handleAssetEditThumbnailGeneration({ id: asset.id });
+
+      const crop = [expect.objectContaining({ action: 'crop', parameters: { x: 0, y: 0, width: 1921, height: 1440 } })];
+      expect(mocks.media.generateThumbnail).toHaveBeenCalledWith(
+        bitmap,
+        expect.objectContaining({ edits: crop }),
+        expect.stringContaining('preview_edited'),
+      );
+      expect(mocks.media.generateThumbhash).toHaveBeenCalledWith(bitmap, expect.objectContaining({ edits: crop }));
+    });
+
+    it('should keep a crop that reaches the edge inside a slightly smaller decoded image', async () => {
+      const bitmap = stubBitmap({ width: 5392, height: 3592 });
+      mocks.media.decodeImage.mockResolvedValue(bitmap);
+      const asset = AssetFactory.from()
+        .exif({ exifImageWidth: 5408, exifImageHeight: 3608 })
+        .edit({ action: AssetEditAction.Crop, parameters: { x: 604, y: 0, width: 4804, height: 3608 } })
+        .build();
+      mocks.assetJob.getForGenerateThumbnailJob.mockResolvedValue(getForGenerateThumbnail(asset));
+
+      await sut.handleAssetEditThumbnailGeneration({ id: asset.id });
+
+      expect(mocks.media.generateThumbnail).toHaveBeenCalledWith(
+        bitmap,
+        expect.objectContaining({
+          edits: [expect.objectContaining({ action: 'crop', parameters: { x: 602, y: 0, width: 4790, height: 3592 } })],
+        }),
+        expect.stringContaining('preview_edited'),
+      );
+    });
+
+    it('should scale the crop using the rotated dimensions of the original', async () => {
+      const bitmap = stubBitmap({ width: 1440, height: 2162 });
+      mocks.media.decodeImage.mockResolvedValue(bitmap);
+      const asset = AssetFactory.from()
+        .exif({ exifImageWidth: 5408, exifImageHeight: 3608, orientation: String(ExifOrientation.Rotate90CW) })
+        .edit({ action: AssetEditAction.Crop, parameters: { x: 100, y: 200, width: 2000, height: 3000 } })
+        .build();
+      mocks.assetJob.getForGenerateThumbnailJob.mockResolvedValue(getForGenerateThumbnail(asset));
+
+      await sut.handleAssetEditThumbnailGeneration({ id: asset.id });
+
+      expect(mocks.media.generateThumbnail).toHaveBeenCalledWith(
+        bitmap,
+        expect.objectContaining({
+          edits: [expect.objectContaining({ action: 'crop', parameters: { x: 40, y: 80, width: 798, height: 1199 } })],
+        }),
+        expect.stringContaining('preview_edited'),
+      );
+    });
+
+    // cbd: an unobserved rejection during the full-size write crashes the whole microservices worker
+    it('should not wait for the RAW full-size write before observing thumbnail errors', async () => {
+      const asset = AssetFactory.from({ originalFileName: 'file.nef' }).exif().build();
+      mocks.systemMetadata.get.mockResolvedValue({ image: { extractEmbedded: true, fullsize: { enabled: true } } });
+      mocks.media.getEmbeddedImages.mockResolvedValue([{ tag: 'JpgFromRaw', buffer: extractedBuffer }]);
+      mocks.media.getImageMetadata.mockResolvedValue({ width: 5392, height: 3592 });
+      mocks.media.decodeImage.mockResolvedValue(rawBuffer);
+      mocks.assetJob.getForGenerateThumbnailJob.mockResolvedValue(getForGenerateThumbnail(asset));
+      mocks.media.generateThumbnail.mockRejectedValue(new Error('thumbnail failed'));
+      mocks.storage.createOrOverwriteFile.mockReturnValue(new Promise(() => {}));
+
+      await expect(sut.handleGenerateThumbnails({ id: asset.id })).rejects.toThrow('thumbnail failed');
+      expect(mocks.storage.createOrOverwriteFile).toHaveBeenCalledWith(expect.any(String), extractedBuffer);
     });
 
     it('should clean up edited files if an asset has no edits', async () => {
