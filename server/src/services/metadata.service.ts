@@ -522,7 +522,13 @@ export class MetadataService extends BaseService {
       return JobStatus.Skipped;
     }
 
-    await this.metadataRepository.writeTags(sidecarPath, exif);
+    try {
+      await this.metadataRepository.writeTags(sidecarPath, exif);
+    } catch {
+      // cbd: the sidecar can't be written (e.g. a read-only external library). Keep the edit locked in the database
+      // and skip the follow-up metadata extraction, which would otherwise revert it from the unchanged file.
+      return JobStatus.Failed;
+    }
 
     if (asset.files.length === 0) {
       await this.assetRepository.upsertFile({ assetId: id, type: AssetFileType.Sidecar, path: sidecarPath });

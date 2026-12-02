@@ -83,6 +83,16 @@ This one isn't about partners. It fixes an upstream bug that was still present i
 - For a RAW with an embedded JPEG, the full-size write used to be awaited before `Promise.all` on the thumbnails. A failing thumbnail then rejected unobserved, which killed the microservices worker and restarted the server, so every running job failed as "stalled". The write now runs inside the same `Promise.all`.
 - Drop this commit once upstream fixes both problems.
 
+### E. Metadata edits stick on read-only libraries (server)
+
+This one isn't about partners either. The external libraries are mounted `:ro`, so Immich can't write `.xmp` sidecars for them.
+
+- Tagging, or editing a description, rating, date or location, queues a sidecar write. Upstream's `writeTags` in `server/src/repositories/metadata.repository.ts` only logged a failed write. `handleSidecarWrite` in `server/src/services/metadata.service.ts` then unlocked the edited properties and queued a metadata extraction, which re-read the unchanged file and reverted the edit.
+- `writeTags` now rethrows after its warning. `handleSidecarWrite` catches it and returns `JobStatus.Failed` before `upsertFile` and `unlockProperties`, so the edit stays locked in the database and no extraction runs.
+- Limits: a date edit doesn't move the photo in the timeline (`localDateTime` only comes from re-reading a file), and a location edit gets no city. The edits live only in the database, so a file renamed or moved on the share comes back without them.
+- Writable libraries behave exactly as upstream.
+- Upstream issue #10538 tracks the same bug. Drop this commit once upstream fixes it.
+
 ## Out of scope
 
 - Per-user favorites on shared assets, because it needs schema changes.
