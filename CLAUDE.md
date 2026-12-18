@@ -1,8 +1,8 @@
 # CBD Immich fork
 
-This is Country Brook Design's fork of Immich. The current branch is `cbd/v3.4.2`: upstream tag `v3.4.2` plus a small set of `cbd:` commits.
+This is Country Brook Design's fork of Immich. The current branch is `cbd/v4.0.0`: upstream tag `v4.0.0` plus a small set of `cbd:` commits.
 
-In production it runs on CBD's internal Immich server, built from `server/Dockerfile` and published as `ghcr.io/countrybrookdesign/immich-server:v3.4.2-cbd.N`. The machine-learning image stays on the upstream release.
+In production it runs on CBD's internal Immich server, built from `server/Dockerfile` and published as `ghcr.io/countrybrookdesign/immich-server:v4.0.0-cbd.N`. The machine-learning image stays on the upstream release.
 
 ## Hard rules
 
@@ -16,8 +16,8 @@ In production it runs on CBD's internal Immich server, built from `server/Docker
 
 ## Tooling
 
-- Versions are pinned in `mise.toml`: Node 24 and pnpm 12.15.0. Upstream bumps the Node patch version in most releases (v3.3.1 pins 24.21.0, v3.3.5 pins 24.22.1), so read the exact version from `mise.toml`.
-- The workstation runs Windows 11, with Node 24 from winget and pnpm installed globally with `npm install -g pnpm@11.27.1`. Inside the repo, pnpm switches itself to the version in `package.json`'s `packageManager` field, so the global install doesn't need to match. Don't use `corepack enable`; it needs an administrator terminal on this machine.
+- Versions are pinned in `mise.toml`: Node 26 and pnpm 12.26.0 (since v4.0.0; v3.x used Node 24). Upstream bumps the Node patch version in most releases (v4.0.0 pins 26.15.1), so read the exact version from `mise.toml`.
+- The workstation runs Windows 11, with Node from winget (Node 26 since v4.0.0) and pnpm installed globally with `npm install -g pnpm@11.27.1`. Inside the repo, pnpm switches itself to the version in `package.json`'s `packageManager` field, so the global install doesn't need to match. Don't use `corepack enable`; it needs an administrator terminal on this machine.
 - Line endings are LF. The repo uses `core.autocrlf false`. Never write CRLF, and never convert existing files.
 - Install once from the repo root: `pnpm install --frozen-lockfile`
 - Build the SDK before running web checks: `pnpm --filter @immich/sdk build`
@@ -77,9 +77,9 @@ Rules:
 
 ### D. Cropped RAW files don't crash the server
 
-This one isn't about partners. It fixes an upstream bug that was still present in v3.4.2.
+This one isn't about partners. It fixes an upstream bug that was still present in v4.0.0.
 
-- Crops are stored in the original's dimensions (`getDimensions(exifInfo)`), but `generateImageThumbnails` in `server/src/services/media.service.ts` can decode a smaller image, such as a RAW's embedded preview at preview size. `fitCropToImage` scales the crop to the decoded image and keeps it inside its bounds.
+- Crops are stored in the original's dimensions (`getDimensions(exifInfo)`), but `generateImageThumbnails` in `server/src/services/media.service.ts` can decode a smaller image, such as a RAW's embedded preview at preview size. Since v4.0.0 (libvips through `@immich/native-core`, no more sharp) edited RAWs decode the largest embedded image at full size, but that is still often smaller than the sensor size in EXIF. `fitCropToImage` scales the crop to the decoded image and keeps it inside its bounds.
 - For a RAW with an embedded JPEG, the full-size write used to be awaited before `Promise.all` on the thumbnails. A failing thumbnail then rejected unobserved, which killed the microservices worker and restarted the server, so every running job failed as "stalled". The write now runs inside the same `Promise.all`.
 - Drop this commit once upstream fixes both problems.
 
@@ -104,3 +104,4 @@ This one isn't about partners either. The external libraries are mounted `:ro`, 
 2. Cherry-pick the `cbd:` commits onto it and resolve any conflicts.
 3. Rerun the checks.
 4. Tag the image `vX.Y.Z-cbd.1`.
+5. Upstream releases can include database migrations (v4.0.0 adds 14 over v3.4.2). Rolling back across a release means restoring the database backup taken before the upgrade, not just swapping the image.
