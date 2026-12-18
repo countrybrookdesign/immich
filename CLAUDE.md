@@ -17,7 +17,7 @@ In production it runs on CBD's internal Immich server, built from `server/Docker
 ## Tooling
 
 - Versions are pinned in `mise.toml`: Node 26 and pnpm 12.26.0 (since v4.0.0; v3.x used Node 24). Upstream bumps the Node patch version in most releases (v4.0.0 pins 26.15.1), so read the exact version from `mise.toml`.
-- The workstation runs Windows 11, with Node from winget (Node 26 since v4.0.0) and pnpm installed globally with `npm install -g pnpm@11.27.1`. Inside the repo, pnpm switches itself to the version in `package.json`'s `packageManager` field, so the global install doesn't need to match. Don't use `corepack enable`; it needs an administrator terminal on this machine.
+- The workstation runs Windows 11. Its global Node (winget `OpenJS.NodeJS.24`) stays on 24 for other projects; this repo's Node 26 and pnpm come from mise (winget `jdx.mise`, then `mise install` in the repo root), so run repo commands through `mise exec -- ...` (e.g. `mise exec -- pnpm --filter immich-web test`). winget has no Node 26 package. Don't use `corepack enable`; it needs an administrator terminal on this machine.
 - Line endings are LF. The repo uses `core.autocrlf false`. Never write CRLF, and never convert existing files.
 - Install once from the repo root: `pnpm install --frozen-lockfile`
 - Build the SDK before running web checks: `pnpm --filter @immich/sdk build`
