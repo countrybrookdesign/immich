@@ -1,8 +1,8 @@
 # CBD Immich fork
 
-This is Country Brook Design's fork of Immich. The current branch is `cbd/v4.0.0`: upstream tag `v4.0.0` plus a small set of `cbd:` commits.
+This is Country Brook Design's fork of Immich. The current branch is `cbd/v4.0.1`: upstream tag `v4.0.1` plus a small set of `cbd:` commits.
 
-In production it runs on CBD's internal Immich server, built from `server/Dockerfile` and published as `ghcr.io/countrybrookdesign/immich-server:v4.0.0-cbd.N`. The machine-learning image stays on the upstream release.
+In production it runs on CBD's internal Immich server, built from `server/Dockerfile` and published as `ghcr.io/countrybrookdesign/immich-server:v4.0.1-cbd.N`. The machine-learning image stays on the upstream release.
 
 ## Hard rules
 
@@ -77,7 +77,7 @@ Rules:
 
 ### D. Cropped RAW files don't crash the server
 
-This one isn't about partners. It fixes an upstream bug that was still present in v4.0.0.
+This one isn't about partners. It fixes an upstream bug that was still present in v4.0.1.
 
 - Crops are stored in the original's dimensions (`getDimensions(exifInfo)`), but `generateImageThumbnails` in `server/src/services/media.service.ts` can decode a smaller image, such as a RAW's embedded preview at preview size. Since v4.0.0 (libvips through `@immich/native-core`, no more sharp) edited RAWs decode the largest embedded image at full size, but that is still often smaller than the sensor size in EXIF. `fitCropToImage` scales the crop to the decoded image and keeps it inside its bounds.
 - For a RAW with an embedded JPEG, the full-size write used to be awaited before `Promise.all` on the thumbnails. A failing thumbnail then rejected unobserved, which killed the microservices worker and restarted the server, so every running job failed as "stalled". The write now runs inside the same `Promise.all`.
@@ -104,4 +104,4 @@ This one isn't about partners either. The external libraries are mounted `:ro`, 
 2. Cherry-pick the `cbd:` commits onto it and resolve any conflicts.
 3. Rerun the checks.
 4. Tag the image `vX.Y.Z-cbd.1`.
-5. Upstream releases can include database migrations (v4.0.0 adds 14 over v3.4.2). Rolling back across a release means restoring the database backup taken before the upgrade, not just swapping the image.
+5. Upstream releases can include database migrations (v4.0.0 adds 13 over v3.4.2). Rolling back across a release means restoring the database backup taken before the upgrade, not just swapping the image.
